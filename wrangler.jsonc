@@ -3,5 +3,6 @@
   "name": "figura",
   "compatibility_date": "2025-11-01",
   "assets": { "directory": "./dist/app" },
+  "workers_dev": true,   // also figura.pianoart.workers.dev
   "routes": [{ "pattern": "figura.6pin.work", "custom_domain": true }]
 }

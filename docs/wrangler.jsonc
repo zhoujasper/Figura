@@ -3,5 +3,6 @@
   "name": "figura-guide",
   "compatibility_date": "2025-11-01",
   "assets": { "directory": "../dist/guide" },
+  "workers_dev": true,   // also figura-guide.pianoart.workers.dev
   "routes": [{ "pattern": "figura-guide.6pin.work", "custom_domain": true }]
 }
