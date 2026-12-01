@@ -23,6 +23,9 @@
   const qLang = new URLSearchParams(location.search).get('lang');
   if (qLang === 'zh' || qLang === 'en') ls.set('fg-doc-lang', qLang);
   let lang = ls.get('fg-doc-lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en');
+  /* the address always says the language shown, so a copied or reloaded link opens in that language */
+  const syncLangUrl = () => { const u = new URL(location.href); if (u.searchParams.get('lang') !== lang) { u.searchParams.set('lang', lang); history.replaceState(history.state, '', u); } };
+  syncLangUrl();
   const t = k => UI[lang][k];
   const all = $$('article[data-page]');
   const langOf = a => a.getAttribute('lang') || 'en';
@@ -168,6 +171,7 @@
 
   $('#lang').onclick = () => {
     lang = lang === 'zh' ? 'en' : 'zh'; ls.set('fg-doc-lang', lang);
+    syncLangUrl();
     const pg = cur?.dataset.page || 'home';
     build();
     if (location.hash.split('/')[1] === pg && !location.hash.split('/')[2]) show('#/' + pg); else location.hash = '#/' + pg;
