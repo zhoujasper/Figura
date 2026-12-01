@@ -5860,7 +5860,7 @@ loadKeys();
 
 let helpTab = 'guide', recording = null;
 /* the user guide is its own site; locally it runs beside the app on port 8768 */
-const GUIDE_URL = 'https://figura-guide.netlify.app';
+const GUIDE_URL = 'https://figura-guide.6pin.work';
 function guideURL() {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:';
   const base = local ? (location.protocol === 'file:' ? 'docs/index.html' : `${location.protocol}//${location.hostname}:8768/`) : GUIDE_URL + '/';

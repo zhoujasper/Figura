@@ -1,0 +1,7 @@
+// Figura guide: its own static site. Deployed by ../deploy.sh.
+{
+  "name": "figura-guide",
+  "compatibility_date": "2025-11-01",
+  "assets": { "directory": "../dist/guide" },
+  "routes": [{ "pattern": "figura-guide.6pin.work", "custom_domain": true }]
+}

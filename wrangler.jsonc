@@ -1,0 +1,7 @@
+// Figura app: a Worker that only serves static files (static requests are free and unlimited). Deploy with ./deploy.sh.
+{
+  "name": "figura",
+  "compatibility_date": "2025-11-01",
+  "assets": { "directory": "./dist/app" },
+  "routes": [{ "pattern": "figura.6pin.work", "custom_domain": true }]
+}

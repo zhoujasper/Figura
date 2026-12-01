@@ -25,3 +25,13 @@ project_memory.md
 PROJECT_MEMORY.md
 CLAUDE.md
 CLAUDE.local.md
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+
+# Cloudflare build output
+dist/

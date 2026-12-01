@@ -1,6 +1,6 @@
 (() => {
   /* where the editor lives: change this once the app has its own domain */
-  const APP_URL = 'https://figura.netlify.app';
+  const APP_URL = 'https://figura.6pin.work';
   const REPO_URL = 'https://github.com/zhoujasper/Figura';
 
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
