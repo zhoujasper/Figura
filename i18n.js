@@ -8,6 +8,13 @@
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
 
   const ZH = {
+    // share
+    'Share this page': '分享此页', 'Share this page as a link': '把此页分享为链接', 'Create link': '生成链接', 'Creating link…': '正在生成链接…', 'Copy': '复制', 'Copied': '已复制',
+    'Embed': '嵌入', 'Copy code': '复制代码', 'Preview': '预览', 'Owner key': '主人密钥', 'Unlock': '解锁', "Today's shares from this network are used up.": '这个网络今天的分享次数已用完。',
+    'Wrong key': '密钥错误', 'Too many tries today': '今天尝试次数过多', 'Link copied': '链接已复制', 'Embed code copied': '嵌入代码已复制', 'Open in Figura ↗': '在 Figura 中打开 ↗',
+    'Draw something to share first': '先画点东西再分享', 'Sharing works on the online version only': '分享只能在线上版本使用', 'Could not create a link — try again': '无法生成链接，请重试',
+    'This page is too large to share (pictures)': '此页太大，无法分享（图片过多）', 'That shared link was not found': '找不到这个分享链接', 'Unlocked — no limit on this browser': '已解锁：此浏览器不再限制次数',
+    'Could not reach the server': '无法连接服务器', 'Opened a shared page': '已打开分享的页面',
     // top bar, pages, view
     'Help': '帮助', 'Guide': '指南', 'Shortcuts': '快捷键', 'Settings': '设置', 'Export': '导出', 'Import': '导入', 'Page': '页面', 'New page': '新建页面',
     'Duplicate page': '复制页面', 'Delete page': '删除页面', 'Rename': '重命名', 'Rename a page': '重命名页面', 'Export all pages': '导出所有页面', 'Export this page': '导出当前页面',

@@ -1109,3 +1109,28 @@ body.dk-dragging, body.dk-dragging * { cursor: grabbing !important; user-select:
 .ef-ck.on { background: var(--ink); color: var(--bg); box-shadow: none; }
 .btn .ef-n { margin-left: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(255,255,255,.2); font-size: 11px; display: inline-grid; place-items: center; }
 .btn[disabled] { opacity: .4; pointer-events: none; }
+
+/* ---------- share card, embedded view ---------- */
+.sh-row { display: flex; gap: 6px; align-items: center; }
+.sh-row.end { justify-content: flex-end; gap: 12px; margin-top: 6px; }
+.sh-link, .sh-key, .sh-emb textarea { flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 8px; background: var(--soft, #f2f2f0); color: var(--ink); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 10px; height: 32px; outline: none; box-sizing: border-box; }
+.sh-key { font-family: inherit; font-size: 13px; }
+.sh-emb textarea { height: auto; padding: 8px 10px; resize: none; line-height: 1.4; margin-top: 6px; }
+.sh-link:focus, .sh-key:focus, .sh-emb textarea:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.sh-btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line, #e4e4e0); background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: transform .1s, box-shadow .15s; }
+.sh-btn:hover { box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.sh-btn:active { transform: scale(.97); }
+.sh-btn.pri { background: var(--ink); border-color: var(--ink); color: #fff; }
+.sh-btn[disabled] { opacity: .7; cursor: progress; }
+.sh-go { height: 36px; width: 100%; }
+.sh-note { font-size: 12px; color: var(--muted); }
+.sh-err { font-size: 12px; color: #c0392b; }
+.sh-a { font-size: 12px; color: var(--accent); text-underline-offset: 2px; }
+.sh-emb summary { font-size: 12px; color: var(--muted); cursor: pointer; list-style: none; user-select: none; }
+.sh-emb summary::before { content: '›'; display: inline-block; width: 12px; transition: transform .18s; }
+.sh-emb[open] summary::before { transform: rotate(90deg); }
+#pp:has(.sh-row), #pp:has(.sh-go) { width: 330px; max-width: calc(100vw - 16px); box-sizing: border-box; }
+@media (max-width: 640px) { #pp:has(.sh-row), #pp:has(.sh-go) { width: auto; } }
+body.embed .top, body.embed #dock, body.embed #sub, body.embed #minimap, body.embed #zoombar, body.embed #bar, body.embed #hint { display: none !important; }
+.emb-open { position: fixed; right: 10px; bottom: 8px; z-index: 30; font-size: 12px; color: var(--muted); text-decoration: none; background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 6px; }
+.emb-open:hover { color: var(--ink); }

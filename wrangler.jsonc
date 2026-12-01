@@ -1,8 +1,13 @@
-// Figura app: a Worker that only serves static files (static requests are free and unlimited). Deploy with ./deploy.sh.
+// Figura app (figura.6pin.work): static files from dist/app (served without running the Worker), the share API
+// under /api/* in worker.js, shares in D1. Deploy with ./deploy.sh, or push to main (Workers Builds).
 {
   "name": "figura",
+  "main": "worker.js",
   "compatibility_date": "2025-11-01",
-  "assets": { "directory": "./dist/app" },
+  "assets": { "directory": "./dist/app", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "workers_dev": true,   // also figura.pianoart.workers.dev
-  "routes": [{ "pattern": "figura.6pin.work", "custom_domain": true }]
+  "routes": [{ "pattern": "figura.6pin.work", "custom_domain": true }],
+  "vars": { "SHARE_LIMIT": "20" },          // new links per network (IP) per 24 h; the owner key lifts it
+  "triggers": { "crons": ["23 3 * * *"] },  // daily: delete shares older than a year
+  "d1_databases": [{ "binding": "DB", "database_name": "figura-shares", "database_id": "55c49d16-0b37-45ff-a156-38dad67fbde6" }]
 }

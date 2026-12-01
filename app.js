@@ -35,6 +35,7 @@ const IC = {
   zout: sv('<path d="M5 12h14"/>', 16),
   fit: sv('<path d="M4 9V5a1 1 0 011-1h4M15 4h4a1 1 0 011 1v4M20 15v4a1 1 0 01-1 1h-4M9 20H5a1 1 0 01-1-1v-4"/>', 16),
   open: sv('<path d="M3.5 7.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>'),
+  share: sv('<path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/>'),
   exp: sv('<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>'),
   gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
   help: sv('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 014.8 1c0 1.7-2.4 2.3-2.4 3.8M12 17.2h.01"/>'),
@@ -120,6 +121,10 @@ const KDEF = {
 };
 const TS = { size: 15, color: '#1d1d1f', bold: false, italic: false, under: false, vert: false };
 const STYLE_KEYS = ['fill', 'stroke', 'sw', 'dbl', 'sd', 'rad', 'dir', 'att', 'g'];
+// shared links (see the share section): ?s=<id>, ?s=<id>&embed = read-only view that saves nothing
+const SHARE_Q = new URLSearchParams(location.search);
+const SHARE_ID = /^[a-z0-9]{4,16}$/.test(SHARE_Q.get('s') || '') ? SHARE_Q.get('s') : null;
+const EMBED = !!SHARE_ID && SHARE_Q.has('embed');
 const LS = { doc: 'figura-doc-v1', ws: 'figura-ws-v1', prefs: 'figura-prefs-v1', seen: 'figura-seen-v1', mm: 'figura-mm-v1', dock: 'figura-dock-v1', cp: 'figura-cp-v1', recent: 'figura-recent-v1', order: 'figura-order-v1', docks: 'figura-docks-v1' };
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
@@ -1552,6 +1557,7 @@ function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(save, 350); }
 function assetsOf(tabs) { const u = {}; for (const t of tabs) for (const n of (t === curTab() ? doc : t.doc).nodes) if (n.img && assets[n.img]) u[n.img] = assets[n.img]; return u; }
 const wsData = tabs => ({ figura: 2, tabs: tabs.map(t => ({ id: t.id, name: t.name, doc: t === curTab() ? doc : t.doc, cam: t === curTab() ? cam : t.cam, locked: !!t.locked })), active: Math.max(0, tabs.indexOf(curTab())), assets: assetsOf(tabs) });
 function save() {
+  if (EMBED) return;   // an embedded view never touches the visitor's own pages
   syncTab();
   if (!lsSet(LS.ws, wsData(ws.tabs)) && !warned) { warned = true; toast('Too large to autosave (big pictures) — save a .figura file'); }
 }
@@ -4664,6 +4670,92 @@ $('#btnSet').addEventListener('click', e => {
   </div>`);
 });
 
+/* ================= share: a page as a short link (worker.js + D1, see api/) ================= */
+/* ?s=<id> adds the shared page to your pages; ?s=<id>&embed shows it read-only for an <iframe> and saves nothing. */
+const OWNER_LS = 'figura-owner-v1';
+const ownerTok = () => { try { return localStorage.getItem(OWNER_LS) || ''; } catch { return ''; } };
+let shareSt = { sig: '', id: null, busy: false, err: '', limit: false };
+const shareUrl = (id, embed) => `${location.origin}${location.pathname}?s=${id}${embed ? '&embed' : ''}`;
+const embedCode = id => `<iframe src="${shareUrl(id, true)}" width="640" height="420" style="border: 1px solid #ddd; border-radius: 8px" loading="lazy"></iframe>`;
+const pageSig = () => JSON.stringify([curTab().name, doc]);
+async function postJSON(url, body, headers = {}) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch { /* not json */ }
+  return { ok: r.ok, status: r.status, j };
+}
+function shareHTML() {
+  const st = shareSt, err = st.err ? `<div class="sh-err">${esc(st.err)}</div>` : '';
+  if (st.id) return `<h4>Share this page</h4>
+    <div class="sh-row"><input class="sh-link" id="shLink" readonly value="${esc(shareUrl(st.id))}" data-noi18n><button class="sh-btn pri" data-a="copy">Copy</button></div>
+    <details class="sh-emb"><summary>Embed</summary>
+      <textarea id="shEmb" readonly rows="3" data-noi18n>${esc(embedCode(st.id))}</textarea>
+      <div class="sh-row end"><a class="sh-a" href="${esc(shareUrl(st.id, true))}" target="_blank" rel="noopener">Preview</a><button class="sh-btn" data-a="cembed">Copy code</button></div></details>`;
+  if (st.limit) return `<h4>Share this page</h4>
+    <div class="sh-note">Today's shares from this network are used up.</div>
+    <div class="sh-row"><input class="sh-key" id="shKey" type="password" placeholder="Owner key" autocomplete="off" spellcheck="false" autofocus><button class="sh-btn pri" data-a="unlock"${st.busy ? ' disabled' : ''}>Unlock</button></div>${err}`;
+  return `<h4>Share this page</h4>
+    <button class="sh-btn pri sh-go" data-a="make"${st.busy ? ' disabled' : ''}>${st.busy ? 'Creating link…' : 'Create link'}</button>${err}`;
+}
+function openShare(btn) {
+  if (!doc.nodes.length) { toast('Draw something to share first'); return; }
+  if (shareSt.sig !== pageSig()) shareSt = { sig: pageSig(), id: null, busy: false, err: '', limit: false };
+  pp._edge = a => { if (a === 'make') makeShare(); else if (a === 'unlock') unlockShare(); else if (a === 'copy') copyShare('shLink'); else if (a === 'cembed') copyShare('shEmb'); };
+  openPP('_share', btn, shareHTML);
+}
+const redrawShare = () => { if (ppKey === '_share' && !pp.hidden) refreshPP(); };
+async function makeShare() {
+  const st = shareSt; if (st.busy) return;
+  st.busy = true; st.err = ''; redrawShare();
+  try {
+    syncTab();
+    const tok = ownerTok();
+    const r = await postJSON('/api/share', { name: curTab().name, doc, assets: assetsOf([curTab()]) }, tok ? { 'x-owner-token': tok } : {});
+    if (r.ok && r.j.id) { st.id = r.j.id; st.limit = false; }
+    else if (r.status === 429) st.limit = true;
+    else st.err = r.status === 413 ? 'This page is too large to share (pictures)' : 'Could not create a link — try again';
+  } catch { st.err = 'Sharing works on the online version only'; }
+  st.busy = false; redrawShare();
+  if (st.id && ppKey === '_share') copyShare('shLink');
+}
+async function unlockShare() {
+  const k = pp.querySelector('#shKey'), key = k ? k.value : '', st = shareSt;
+  if (!key || st.busy) return;
+  st.busy = true; st.err = ''; redrawShare();
+  try {
+    const r = await postJSON('/api/unlock', { key });
+    if (r.ok && r.j.token) { try { localStorage.setItem(OWNER_LS, r.j.token); } catch { /* private mode */ } st.busy = false; st.limit = false; toast('Unlocked — no limit on this browser'); return makeShare(); }
+    st.err = r.status === 429 ? 'Too many tries today' : 'Wrong key';
+  } catch { st.err = 'Could not reach the server'; }
+  st.busy = false; redrawShare();
+}
+async function copyShare(id) {
+  const el = pp.querySelector('#' + id); if (!el) return;
+  try { await navigator.clipboard.writeText(el.value); toast(id === 'shEmb' ? 'Embed code copied' : 'Link copied'); }
+  catch { el.select(); document.execCommand('copy'); toast('Copied'); }
+}
+pp.addEventListener('keydown', e => { if (e.target.id === 'shKey' && e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); unlockShare(); } }, true);
+pp.addEventListener('focusin', e => { if (e.target.id === 'shLink' || e.target.id === 'shEmb') e.target.select(); });
+$('#btnShare').addEventListener('click', e => { if (ppKey === '_share' && !pp.hidden) closePP(); else openShare(e.currentTarget); });
+async function openShared() {
+  if (!SHARE_ID) return;
+  let j = null;
+  try { const r = await fetch('/api/s/' + SHARE_ID); if (r.ok) j = await r.json(); } catch { /* offline */ }
+  if (!EMBED) history.replaceState(null, '', location.pathname);   // a reload must not add the page again
+  if (!j || !j.doc) { toast('That shared link was not found'); return; }
+  Object.assign(assets, j.assets || {});
+  if (EMBED) {
+    ws = { tabs: [{ ...newTabObj(j.name, j.doc), locked: true }], active: 0 };
+    loadTab(false); fit();
+    const a = document.createElement('a'); a.className = 'emb-open'; a.href = shareUrl(SHARE_ID); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open in Figura ↗';
+    document.body.appendChild(a);
+    return;
+  }
+  endEdit(); syncTab();
+  ws.tabs.push(newTabObj(uniqueName(j.name), j.doc)); ws.active = ws.tabs.length - 1;
+  loadTab(true); fit(); scheduleSave();
+  toast('Opened a shared page');
+}
+
 /* ================= files ================= */
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const fileName = n => (n || 'drawing').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'drawing';
@@ -5929,7 +6021,7 @@ function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.h
 
 /* ================= boot ================= */
 $('.logo').innerHTML = IC.logo;
-for (const [id, ic] of [['zUndo', 'undo'], ['zRedo', 'redo'], ['zOut', 'zout'], ['zIn', 'zin'], ['zFit', 'fit'], ['btnOpen', 'open'], ['btnExport', 'exp'], ['btnSet', 'gear'], ['btnHelp', 'help'], ['btnLock', 'lock']]) $('#' + id).innerHTML = IC[ic];
+for (const [id, ic] of [['zUndo', 'undo'], ['zRedo', 'redo'], ['zOut', 'zout'], ['zIn', 'zin'], ['zFit', 'fit'], ['btnOpen', 'open'], ['btnExport', 'exp'], ['btnShare', 'share'], ['btnSet', 'gear'], ['btnHelp', 'help'], ['btnLock', 'lock']]) $('#' + id).innerHTML = IC[ic];
 $('#tabs .tadd').innerHTML = IC.plus;
 $('#btnLock').onclick = () => toggleLock();
 for (const b of $$('#gridSeg button')) b.innerHTML = IC[b.dataset.g];
@@ -6461,7 +6553,7 @@ addEventListener('blur', () => document.body.classList.remove('ro-armed'));
   if (ORD.grid) { const bs = $$('#gridSeg > button'), par = $('#gridSeg'); ordSort(bs, x => x.dataset.g, ORD.grid).forEach(x => par.appendChild(x)); }
 })();
 
-load();
+if (EMBED) { document.body.classList.add('embed'); ws = { tabs: [newTabObj('Shared', null)], active: 0 }; } else load();
 setGrid(prefs.grid);
 renderDock();
 applyDockSide();
@@ -6469,6 +6561,7 @@ loadTab(false);
 drawSub();
 if (document.fonts) document.fonts.ready.then(() => { meas.clear(); for (const el of elabEls.values()) el._m = null; for (const el of olEls.values()) el._m = null; render(); });
 addEventListener('load', () => { htmlCache.clear(); meas.clear(); for (const el of nodeEls.values()) el._t = null; for (const el of elabEls.values()) el._t = null; for (const el of olEls.values()) el._t = null; render(); placeSub(); });
-if (!lsGet(LS.seen)) { lsSet(LS.seen, 1); setTimeout(() => toast('Tip: press ? for every shortcut', 3200), 800); }
+openShared();
+if (!lsGet(LS.seen) && !SHARE_ID) { lsSet(LS.seen, 1); setTimeout(() => toast('Tip: press ? for every shortcut', 3200), 800); }
 window.Figura = { svg: o => buildSVG(!!o), syncSeg: sg => { const on = sg.querySelector('.on'); if (on) syncPill(sg, on, true); }, get doc() { return doc; }, get pps() { return { ppHover, ppKey }; }, get sel() { return sel; }, render, latex: only => latexFor(!!only).tex, tikz: only => latexFor(!!only, true).tex, get sty() { return styText(); }, parseTikz };
 })();
