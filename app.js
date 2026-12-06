@@ -2460,6 +2460,13 @@ function linkChain(seq) {
   mutate(() => { sel.clear(); for (let i = 1; i < s2.length; i++) sel.add(newEdge(s2[i - 1], s2[i]).id); });
   return true;
 }
+/* ⌘/Ctrl+W (or Shift+W): only the places swap, each shape keeps its own lines */
+function swapPlaces() {
+  const ns = selNodes(); if (ns.length !== 2) return;
+  const [a, b] = ns;
+  if (a.dep || b.dep) { toast('Built from other objects: move those instead'); return; }
+  mutate(() => { [a.x, b.x] = [b.x, a.x]; [a.y, b.y] = [b.y, a.y]; });
+}
 function swapNodes() {
   const ns = selNodes(); if (ns.length !== 2) return;
   /* the lines stay where they are: each shape takes over the other's connections */
@@ -4608,6 +4615,7 @@ addEventListener('keydown', e => {
   if (k === ' ') { if (!space) { space = true; vp.classList.add('hand'); } e.preventDefault(); return; }
   if (isLocked() && (mod ? !'cso0=-'.includes(lk) || lk.length > 1 : !(lk === 'escape' || LOCK_OK.has(actionOf(lk)) || /^[0-9]$/.test(k)))) { e.preventDefault(); lockedStop(); return; }
   if (mod) {
+    if (lk === keys.swap && !e.shiftKey && selNodes().length === 2) { e.preventDefault(); swapPlaces(); return; }
     const h = {
       z: () => (e.shiftKey ? redo() : undo()), y: redo, c: copyOut, x: () => { if (copyOut()) deleteSel(); }, d: duplicate, a: selectAll,
       ']': () => order(e.shiftKey ? 'top' : 'up'), '}': () => order('top'), '[': () => order(e.shiftKey ? 'bottom' : 'down'), '{': () => order('bottom'),
@@ -4648,6 +4656,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); if (!e.repeat && !parMode) { parMode = { t0: performance.now(), used: false }; vp.classList.add('place'); drawOverlay(); } return;
   }
   if (aid === 'swap' && selNodes().length !== 2) return;
+  if (aid === 'swap' && e.shiftKey) { e.preventDefault(); swapPlaces(); return; }
   if (aid) { if (e.shiftKey && TOOLS.includes(aid)) return; e.preventDefault(); ACTIONS.find(x => x[0] === aid)[4](); return; }
   if (/^[0-9]$/.test(k)) { const it = curItems().filter(x => x !== '|')[(+k + 9) % 10]; if (it) setTool(itemKey(it), true); return; }
 });
@@ -5856,7 +5865,7 @@ const GUIDE_KEYS = () => [
   ['route', [keys.edge], 'Curve types', 'With a line selected: arc, Bézier (two handles), S-curve, elbow or rounded elbow. For new lines: ⋯ in the connector bar → Path.'],
   ['fan', [keys.wire, 'hold'], 'Connect many at once', `Select shapes, hold ${keys.wire.toUpperCase()} and click a target: each selected shape gets a line to it (keep holding for more). In the connector tool: 2+ selected and click; ⇧ keeps the sources, ${IS_MAC ? '⌘' : 'Ctrl'}-click adds or drops one.`],
   ['par', [keys.dot, 'hold'], 'Parallel lines', `Select shapes, hold ${keys.dot.toUpperCase()} and click a target: the nearest source goes there, every other one to the shape at the same offset. A quick tap of ${keys.dot.toUpperCase()} is still the Dot tool.`],
-  ['swap', [keys.swap], 'Swap two shapes', 'Select exactly two shapes and press W: they trade places, lines follow.'],
+  ['swap', [keys.swap], 'Swap two shapes', 'Select exactly two shapes and press W: they trade places and each takes over the other’s lines. ⌘/Ctrl+W (or Shift+W, if the browser keeps ⌘W) swaps only the places: each keeps its own lines.'],
   ['rotate', [keys.rotL, keys.rotR], 'Rotate by 15°', 'Turns the selection; or drag the dot above it (snaps every 15°).'],
   ['compass', [keys.compass], 'Compass', 'Press on a centre (a shape, or any point) and drag to the circle, or click the centre and then a point. Built on shapes, the circle follows them when they move.'],
   ['construct', [keys.mid, keys.perp, keys.pbis], 'Constructions', `Select a line (or two points) for the midpoint ${keys.mid.toUpperCase()} or perpendicular bisector ${keys.pbis.toUpperCase()}; a point and a line for the perpendicular ${keys.perp.toUpperCase()}, parallel ${keys.par.toUpperCase()} or reflection ${keys.refl.toUpperCase()}; two lines or circles for the intersection ${keys.inter.toUpperCase()}. Or right-click. Built points follow their objects and cannot be dragged; restyle them, or build on them again.`],
