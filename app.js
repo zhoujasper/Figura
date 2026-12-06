@@ -144,6 +144,7 @@ let sel = new Set();             // selected node and edge ids
 let cam = { x: 0, y: 0, z: 1 };
 let tool = 'select';
 let holdS = false, parMode = null, nbOn = 0, nbT = 0;
+let mergePend = null, mrgEl = null;
 let drag = null, hov = null, wirePend = null, editing = null, crop = null, guides = [];
 let space = false, undoS = [], redoS = [], clip = null, clipText = '', pasteN = 0, lastPtr = null, pasteWait = 0;
 
@@ -1269,6 +1270,9 @@ function drawOverlay() {
   let s = '';
   const z = cam.z, ns = selNodes(), es = selEdges();
   if (crop) { ov.innerHTML = cropOverlay(); return; }
+  // merge: a ring on the shape the dragged one would merge into
+  { const mt = drag?.t === 'move' && drag.merge ? drag.merge : mergePend?.b; const t = mt && idx.get(mt);
+    if (t) { const { w, h } = size(t), q = S(t); s += `<ellipse class="o-merge" cx="${f2(q.x)}" cy="${f2(q.y)}" rx="${f2(w / 2 * z + 6)}" ry="${f2(h / 2 * z + 6)}"/>`; } }
   // hover anchors: drag one out to connect
   if (hov && !drag && tool === 'select' && !(ns.length === 1 && ns[0] === hov) && idx.has(hov.id) && hov.k !== 'image') {
     const { w, h } = size(hov), o = 13 / z;
@@ -1466,6 +1470,83 @@ function lockedStop() {
   return true;
 }
 const newTabObj = (name, d) => ({ id: 't' + uid(), name, doc: d || { nodes: [], edges: [] }, cam: null, locked: false });
+/* ---------- merge two shapes dropped on one another ----------
+   Only Merge keeps them together: Cancel, Esc, a click elsewhere or leaving the page puts the dragged one back. */
+const mergeable = n => n && !n.hid && !n.dep && !['image', 'text', 'poly'].includes(n.k);
+function mergeTarget(a, c) {
+  const sa = size(a);
+  let best = null;
+  for (const t of doc.nodes) {
+    if (t === a || t.hid || ['image', 'text', 'poly'].includes(t.k) || (t.dep && depRefs(t.dep).includes(a.id))) continue;
+    const st = size(t), d = Math.hypot(t.x - c.x, t.y - c.y), lim = Math.max(8 / cam.z, .3 * Math.min(sa.w, sa.h, st.w, st.h));
+    if (d < lim && (!best || d < best.d)) best = { t, d };
+  }
+  return best && best.t;
+}
+function askMerge(d) {
+  const b = idx.get(d.merge);
+  mergePend = { a: d.primary.id, b: b.id, before: d.before, orig: d.orig.get(d.primary.id) };
+  closeMerge(null);
+  const el = mrgEl = document.createElement('div');
+  el.className = 'mrg';
+  el.innerHTML = `<span>Merge?</span><button class="mrg-x" data-c="0" title="Cancel (Esc)">✕</button><button class="mrg-ok" data-c="1" title="Merge (Enter)">✓</button>`;
+  document.body.appendChild(el);
+  const r = vp.getBoundingClientRect(), q = S(b), hh = size(b).h / 2 * cam.z, w = el.offsetWidth, h = el.offsetHeight;
+  const up = r.top + q.y - hh - h - 12 > 8;
+  el.style.left = clamp(r.left + q.x - w / 2, 8, innerWidth - w - 8) + 'px';
+  el.style.top = (up ? r.top + q.y - hh - h - 12 : r.top + q.y + hh + 12) + 'px';
+  el.style.transformOrigin = `center ${up ? 'bottom' : 'top'}`;
+  requestAnimationFrame(() => el.classList.add('show'));
+  el.addEventListener('pointerdown', e => e.stopPropagation());
+  el.addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t) closeMerge(t.dataset.c === '1'); });
+  el.querySelector('.mrg-ok').focus({ preventScroll: true });
+  drawOverlay();
+}
+function closeMerge(ok, now) {
+  if (mrgEl) { const el = mrgEl; mrgEl = null; el.classList.remove('show'); setTimeout(() => el.remove(), 160); }
+  const m = mergePend; mergePend = null;
+  if (!m) return;
+  if (ok) doMerge(m); else if (now) { doc = JSON.parse(m.before); render(); scheduleSave(); } else unMerge(m);
+}
+addEventListener('pointerdown', e => { if (mergePend && !mrgEl?.contains(e.target)) closeMerge(false, true); }, true);
+addEventListener('keydown', e => {
+  if (!mergePend) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMerge(false); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); closeMerge(true); }
+}, true);
+addEventListener('blur', () => { if (mergePend) closeMerge(false); });
+addEventListener('beforeunload', () => { if (mergePend) { const m = mergePend; mergePend = null; doc = JSON.parse(m.before); save(); } });
+/* Cancel: the dragged shape glides back, then the page is exactly as before the drag (no history entry) */
+function unMerge(m) {
+  const a = idx.get(m.a);
+  if (!a || !m.orig) { doc = JSON.parse(m.before); render(); return; }
+  const x0 = a.x, y0 = a.y, t0 = performance.now(), T = 220;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3);
+    if (k < 1) { a.x = x0 + (m.orig.x - x0) * e; a.y = y0 + (m.orig.y - y0) * e; render(); requestAnimationFrame(step); }
+    else { doc = JSON.parse(m.before); render(); scheduleSave(); }
+  };
+  requestAnimationFrame(step);
+}
+/* Merge: b stays; a's lines, and whatever was built on a, move to b; lines between the two go */
+function doMerge(m) {
+  const a = idx.get(m.a), b = idx.get(m.b);
+  if (!a || !b) { render(); return; }
+  doc.edges = doc.edges.filter(e => !((e.a === a.id && e.b === b.id) || (e.a === b.id && e.b === a.id)));
+  for (const e of doc.edges) {
+    if (e.a === a.id) { e.a = b.id; delete e.qa; }
+    if (e.b === a.id) { e.b = b.id; delete e.qb; }
+    if (e.cen === a.id) e.cen = b.id;
+    if (e.thru === a.id) e.thru = b.id;
+  }
+  for (const n of doc.nodes) if (n.dep) depWalk(n.dep, (v, set) => { if (v === a.id) set(b.id); });
+  if (a.text && !b.text) b.text = a.text;
+  doc.nodes = doc.nodes.filter(n => n !== a);
+  sel.clear(); sel.add(b.id);
+  render(); commit(m.before);
+  const q = S(b), { w, h } = size(b);
+  ov.insertAdjacentHTML('beforeend', `<ellipse class="o-merged" cx="${f2(q.x)}" cy="${f2(q.y)}" rx="${f2(w / 2 * cam.z + 4)}" ry="${f2(h / 2 * cam.z + 4)}"/>`);
+}
 function syncTab() { const t = curTab(); if (!t) return; t.doc = doc; t.cam = { ...cam }; t._u = undoS; t._r = redoS; }
 function loadTab(anim) {
   const t = curTab(); doc = t.doc; doc.nodes ||= []; doc.edges ||= [];
@@ -1557,6 +1638,7 @@ function assetsOf(tabs) { const u = {}; for (const t of tabs) for (const n of (t
 const wsData = tabs => ({ figura: 2, tabs: tabs.map(t => ({ id: t.id, name: t.name, doc: t === curTab() ? doc : t.doc, cam: t === curTab() ? cam : t.cam, locked: !!t.locked })), active: Math.max(0, tabs.indexOf(curTab())), assets: assetsOf(tabs) });
 function save() {
   if (EMBED) return;   // an embedded view never touches the visitor's own pages
+  if (mergePend) { const cur = doc; doc = JSON.parse(mergePend.before); syncTab(); lsSet(LS.ws, wsData(ws.tabs)); doc = cur; syncTab(); return; }   // never saves two shapes on one another
   syncTab();
   if (!lsSet(LS.ws, wsData(ws.tabs)) && !warned) { warned = true; toast('Too large to autosave (big pictures) — save a .figura file'); }
 }
@@ -2171,6 +2253,12 @@ function moveDrag(p) {
   else if (step()) { dx = snapV(dx); dy = snapV(dy); }
   else if (prefs.magnet && drag.orig.size) ({ dx, dy } = alignSnap(dx, dy));
   if (prefs.magnet && !drag.noAng && pr && drag.orig.size === 1 && drag.primary.k === 'dot') { const q = angSnap(drag.primary, { x: pr.x + dx, y: pr.y + dy }); dx = q.x - pr.x; dy = q.y - pr.y; }
+  /* one shape dropped right onto another: it snaps there and asks to merge on release */
+  drag.merge = null;
+  if (pr && drag.orig.size === 1 && mergeable(drag.primary)) {
+    const t = mergeTarget(drag.primary, { x: pr.x + dx, y: pr.y + dy });
+    if (t) { dx = t.x - pr.x; dy = t.y - pr.y; drag.merge = t.id; guides = []; }
+  }
   for (const n of doc.nodes) { const o = drag.orig.get(n.id); if (o) { n.x = o.x + dx; n.y = o.y + dy; if (n.dep?.op === 'on') slideOn(n); } }
   for (const ed of doc.edges) {
     const o = drag.eorig.get(ed.id); if (!o) continue;
@@ -2307,7 +2395,8 @@ vp.addEventListener('pointerup', e => {
   const p = evW(e);
   switch (d.t) {
     case 'move':
-      if (d.moved) commit(d.before);
+      if (d.moved && d.merge && idx.has(d.merge)) askMerge(d);
+      else if (d.moved) commit(d.before);
       else if (!e.shiftKey && d.clickId && sel.size > 1 && !e.altKey) selectOnly(d.clickId);
       else if (d.again && !e.altKey) openBar();
       break;
