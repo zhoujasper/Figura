@@ -143,7 +143,6 @@ let idx = new Map();             // node id → node
 let sel = new Set();             // selected node and edge ids
 let cam = { x: 0, y: 0, z: 1 };
 let tool = 'select';
-const DRAWING = new Set(['circle', 'rect', 'tri', 'diamond', 'gate', 'dot', 'text']);
 let holdS = false, parMode = null, nbOn = 0, nbT = 0;
 let drag = null, hov = null, wirePend = null, editing = null, crop = null, guides = [];
 let space = false, undoS = [], redoS = [], clip = null, clipText = '', pasteN = 0, lastPtr = null, pasteWait = 0;
@@ -4555,8 +4554,8 @@ addEventListener('keydown', e => {
   { const st = !mod && !e.altKey && curItems().find(x => typeof x === 'object' && x.key && x.key === lk); if (st) { e.preventDefault(); setTool('st:' + st.id, true); return; } }
   const aid = actionOf(lk);
   /* hold the connect key: connect from the selection; hold the Dot key: parallel lines; tap it: the Dot tool */
-  if (aid === 'wire') { e.preventDefault(); if (!e.repeat && !holdS && (tool === 'select' || DRAWING.has(tool)) && selNodes().length) { holdS = stamp ? 'st:' + stamp.id : tool; setTool('edge'); } return; }
-  if (aid === 'dot' && (tool === 'select' || tool === 'edge' || DRAWING.has(tool)) && selNodes().length) {
+  if (aid === 'wire') { e.preventDefault(); if (!e.repeat && !holdS && tool !== 'hand' && tool !== 'edge' && !isLocked() && selNodes().length) { holdS = stamp ? 'st:' + stamp.id : tool; setTool('edge'); } return; }
+  if (aid === 'dot' && tool !== 'hand' && tool !== 'laser' && !isLocked() && selNodes().length) {
     e.preventDefault(); if (!e.repeat && !parMode) { parMode = { t0: performance.now(), used: false }; vp.classList.add('place'); drawOverlay(); } return;
   }
   if (aid === 'swap' && selNodes().length !== 2) return;
